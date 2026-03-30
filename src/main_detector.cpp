@@ -2,7 +2,7 @@
 #include "utils/Logger.h"
 #include "utils/ThreadSafeQueue.h"
 #include "processor/FrameReader.h"
-#include "processor/VideoProcessorTrt.h"
+#include "processor/VideoProcessorTrtBatch.h"
 #include "rabbitmq/RabbitMQClient.h"
 #include "utils/split.h"
 #include <iostream>
@@ -41,7 +41,8 @@ struct SaveTask {
 };
 std::unique_ptr<ThreadSafeQueue<SaveTask>> g_saveQueue;
 
-std::unique_ptr<VideoProcessor> g_processor;
+// std::unique_ptr<VideoProcessor> g_processor;
+std::vector<std::unique_ptr<VideoProcessor>> g_processors;
 
 std::string g_outputRootPath;
 int         g_detectionBatchSize = 32;
@@ -100,7 +101,15 @@ bool processMessage(const VideoMessage& msg) {
 
     // Ensure frames are in correct order (e.g., lexicographically)
     // std::sort(framePaths.begin(), framePaths.end());
-
+    // std::cout << "  File: " << msg.filePath << std::endl;
+    // std::cout << "  videoId: " << msg.videoId << std::endl;
+    // std::cout << "  companyCode: " << msg.companyCode << std::endl;
+    // std::cout << "  exhibitionCode: " << msg.exhibitionCode << std::endl;
+    // std::cout << "  boothCode: " << msg.boothCode << std::endl;
+    // std::cout << "  hour: " << msg.hour << std::endl;
+    // std::cout << "  dateCompact: " << msg.dateCompact << std::endl;
+    // std::cout << "  date: " << msg.date << std::endl;
+    // std::cout << "  startTime: " << msg.startTime << std::endl;
     // 5. Build ReadyVideo
     ReadyVideo rv;
     rv.filePath        = msg.filePath;      // original source path for logging
@@ -112,10 +121,10 @@ bool processMessage(const VideoMessage& msg) {
     rv.camId           = msg.camId;         // <-- ADD
     rv.faceSize        = (msg.faceSize > 0) ? msg.faceSize : g_defaultFaceSize;
     rv.fps             = msg.fps;
-    rv.hour            = msg.fileInfo ? msg.fileInfo->hour : "";  // <-- ADD
-    rv.date            = msg.fileInfo ? msg.fileInfo->date : "";
-    rv.dateCompact     = msg.fileInfo ? msg.fileInfo->dateCompact : ""; // <-- ADD
-    rv.startTime       = msg.fileInfo ? msg.fileInfo->startTime : "";
+    rv.hour            = msg.hour;  // <-- ADD
+    rv.date            = msg.date;
+    rv.dateCompact     = msg.dateCompact; // <-- ADD
+    rv.startTime       = msg.startTime;
     rv.totalFrames     = static_cast<int>(framePaths.size());
     rv.framePaths      = std::move(framePaths);
     rv.deliveryTag     = msg.deliveryTag;
@@ -192,6 +201,7 @@ static void cleanupVideoDir(const fs::path& videoDir) {
 void detectionWorker(int id) {
     Logger& logger = Logger::getInstance();
     std::cout << "  [Detector-" << id << "] started" << std::endl;
+    VideoProcessor* processor = g_processors[id-1].get();
 
     while (!g_shutdown) {
         auto item = g_detectionQueue->pop();
@@ -239,7 +249,7 @@ void detectionWorker(int id) {
             }
 
             int64_t batchMs = 0;
-            bool ok = g_processor->detectFacesInBatch(
+            bool ok = processor->detectFacesBatch(
                 frames, frameNumbers, timestamps,
                 video.faceSize, task.faces, batchMs);
 
@@ -269,6 +279,7 @@ void detectionWorker(int id) {
 void saveWorker(int id) {
     Logger& logger = Logger::getInstance();
     std::cout << "  [Save-" << id << "] started" << std::endl;
+    VideoProcessor* processor = g_processors[id-1].get();
 
     while (!g_shutdown) {
         auto item = g_saveQueue->pop();
@@ -302,7 +313,7 @@ void saveWorker(int id) {
 
         bool saveOk = true;
         for (const auto& face : task.faces) {
-            std::string fname = g_processor->generateFilename(
+            std::string fname = processor->generateFilename(
                 v.companyCode, v.exhibitionCode, v.boothCode,
                 v.videoId, v.camId, v.faceSize,
                 face.faceNumber, face.timestamp);
@@ -404,14 +415,17 @@ int main() {
               << "  Batch size        : " << g_detectionBatchSize << "\n"
               << "  Detector threads  : " << detectorThreads      << "\n"
               << "  Save threads      : " << saveThreads          << "\n"
-              << "  Poll interval     : " << pollIntervalMs       << " ms\n"
               << "  Detection Q cap   : " << detectionQCap        << "\n"
               << "  Save Q cap        : " << saveQCap             << "\n"
               << "=================================================================\n\n";
 
     try {
-        g_processor = std::make_unique<VideoProcessor>(
-            modelPath, confThreshold, iouThreshold);
+        // g_processor = std::make_unique<VideoProcessor>(
+        //     modelPath, confThreshold, iouThreshold);
+        for (int i=0; i<detectorThreads; ++i) {
+            g_processors.push_back(std::make_unique<VideoProcessor>(
+                modelPath, confThreshold, iouThreshold));
+        }
     } catch (const std::exception& e) {
         std::cerr << "[Detector] Failed to load model: " << e.what() << std::endl;
         return 1;

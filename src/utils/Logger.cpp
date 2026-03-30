@@ -20,7 +20,7 @@ void Logger::initialize(const std::string& logRootPath) {
     // Create log directory if it doesn't exist
     std::filesystem::create_directories(logRootPath_);
     
-    std::cout << " Logger initialized: " << logRootPath_ << std::endl;
+    std::cout << "📊 Logger initialized: " << logRootPath_ << std::endl;
 }
 
 void Logger::logState(

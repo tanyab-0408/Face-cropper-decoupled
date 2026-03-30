@@ -74,15 +74,15 @@ std::string FrameWriter::buildReadyJson(const VideoMessage& msg, int totalFrames
     json j;
     // Identity
     j["deliveryTag"]    = msg.deliveryTag;
-    j["videoId"]        = msg.videoId;
+    j["videoid"]        = msg.videoId;
     j["frameDir"]       = videodir.string();   // frame path (for ACK feedback)
     // Metadata needed by detector for inference + filename generation
-    j["companyCode"]    = msg.companyCode;
-    j["exhibitionCode"] = msg.exhibitionCode;
-    j["boothCode"]      = msg.boothCode;
-    j["camId"]          = msg.camId;
+    j["companycode"]    = msg.companyCode;
+    j["exhibitioncode"] = msg.exhibitionCode;
+    j["boothcode"]      = msg.boothCode;
+    j["camid"]          = msg.camId;
     j["fps"]            = msg.fps;
-    j["faceSize"]       = msg.faceSize;
+    j["facesize"]       = msg.faceSize;
     // Timing (from parsed file path)
     j["date"]           = msg.fileInfo->date;
     j["dateCompact"]    = msg.fileInfo->dateCompact;

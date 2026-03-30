@@ -264,17 +264,6 @@ void VideoProcessor::postprocess(
     }
 }
 
-// ---------------------------------------------------------------------------
-// detectFacesInBatch — double-buffered pipeline + parallel preprocessing
-//
-// Flow for a batch of N frames:
-//   1. Preprocess frame 0..N-1 into h_inputs_[curr] in parallel (CPU threads)
-//   2. H2D copy async → GPU inference → D2H copy async (on stream curr)
-//   3. While GPU works on slot curr, postprocess results from slot prev
-//   4. Swap curr/prev, repeat
-//
-// This gives CPU preprocessing overlap with GPU inference on both slots.
-// ---------------------------------------------------------------------------
 bool VideoProcessor::detectFacesInBatch(
     const std::vector<cv::Mat>& frames,
     const std::vector<int>&     frameNumbers,
@@ -309,55 +298,7 @@ bool VideoProcessor::detectFacesInBatch(
                 cudaStreamSynchronize(0);
                 postprocess(h_outputs_[0], preproc_ctx_[0], frames[i], frameNumbers[i], timestamps[i], faceSizeCutoff, faceBuffer);
             }
-        // for (size_t i = 0; i < frames.size(); ++i) {
 
-        //     // --- Preprocess frame i into pinned buffer curr ---
-        //     // If we have a thread pool, this runs in parallel across multiple
-        //     // frames within the batch, but here we process one frame at a
-        //     // time to keep the double-buffer overlap clean.
-        //     // For larger single-call batches, use preprocessBatchParallel().
-        //     preprocess(frames[i], h_inputs_[curr], preproc_ctx_[curr]);
-
-        //     // H2D + inference + D2H (all async on stream curr)
-        //     cudaMemcpyAsync(d_inputs_[curr], h_inputs_[curr], input_bytes_,
-        //                     cudaMemcpyHostToDevice, streams_[curr]);
-
-        //     trt_context_->setTensorAddress(input_name_.c_str(),  d_inputs_[curr]);
-        //     trt_context_->setTensorAddress(output_name_.c_str(), d_outputs_[curr]);
-        //     trt_context_->enqueueV3(streams_[curr]);
-
-        //     cudaMemcpyAsync(h_outputs_[curr], d_outputs_[curr], output_bytes_,
-        //                     cudaMemcpyDeviceToHost, streams_[curr]);
-
-        //     // --- While GPU works on curr, postprocess prev result ---
-        //     if (!firstFrame) {
-        //         cudaStreamSynchronize(streams_[prev]);
-        //         postprocess(
-        //             h_outputs_[prev],
-        //             preproc_ctx_[prev],
-        //             frames[i - 1],
-        //             frameNumbers[i - 1],
-        //             timestamps[i - 1],
-        //             faceSizeCutoff,
-        //             faceBuffer
-        //         );
-        //     }
-
-        //     firstFrame = false;
-        //     std::swap(curr, prev);
-        // }
-
-        // // Drain the last in-flight frame
-        // cudaStreamSynchronize(streams_[prev]);
-        // postprocess(
-        //     h_outputs_[prev],
-        //     preproc_ctx_[prev],
-        //     frames.back(),
-        //     frameNumbers.back(),
-        //     timestamps.back(),
-        //     faceSizeCutoff,
-        //     faceBuffer
-        // );
 
     } catch (const std::exception& e) {
         std::cerr << "[TRT] detectFacesInBatch exception: " << e.what() << std::endl;

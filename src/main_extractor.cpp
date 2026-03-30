@@ -169,8 +169,8 @@ void ffmpegWorker(int id) {
         VideoTask task = std::move(*item);
         const VideoMessage& msg = task.message;
 
-        waitForFreeSpace();
-        if (g_shutdown) break;
+        // waitForFreeSpace();
+        // if (g_shutdown) break;
 
         logger.logState(msg.filePath, FileStatus::PROCESSING, msg.boothCode, 10, "extracting");
 
@@ -187,13 +187,24 @@ void ffmpegWorker(int id) {
         // if (g_frameTargetWidth > 0) {
         //     // Scale width to target, keep aspect ratio, force even height.
         //     // If video is already <= target width, ffmpeg keeps original size.
-        //     cmd << " -vf \"scale='if(gt(iw," << g_frameTargetWidth
-        //         << ")," << g_frameTargetWidth << ",iw)':-2\"";
+        //     cmd << " -vf \'scale=if(gt(iw," << g_frameTargetWidth
+        //         << ")," << g_frameTargetWidth << ",iw):-2'";
         // }
+
+        if (g_frameTargetWidth > 0) {
+            // Added \\ before the comma to escape it in the FFmpeg filtergraph
+            cmd << " -vf 'scale=min(" << g_frameTargetWidth << "\\,iw):-2'";
+        }
+
+        // Set JPEG quality (optional, lower = better quality, 2-31; 2 is high)
+        cmd << " -q:v 2";
 
         // Output pattern: frame_000001.bmp, frame_000002.bmp, ...
         fs::path framePattern = videoDir / "frame_%06d.bmp";
         cmd << " -vsync 0 \"" << framePattern.string() << "\"";
+
+        
+        std::cout << "  command:" << cmd.str() << "\n";
 
         auto t0 = std::chrono::steady_clock::now();
         int ret = std::system(cmd.str().c_str());

@@ -29,6 +29,10 @@ struct VideoMessage {
     int totalCounter;
     std::string totalServices;
     std::string ftpServer;
+    std::string date;
+    std::string hour;
+    std::string dateCompact;
+    std::string startTime;
     
     // Parsed file information
     VideoFileInfo* fileInfo;

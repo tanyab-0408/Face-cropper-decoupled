@@ -89,7 +89,7 @@ bool RabbitMQClient::performConnectionRecovery() {
 
     while (!shouldExit_) {
         attempt++;
-        std::cout << " Connection attempt " << attempt << " to " << host_ << ":" << port_ << "..." << std::endl;
+        std::cout << "🔌 Connection attempt " << attempt << " to " << host_ << ":" << port_ << "..." << std::endl;
 
         conn_ = amqp_new_connection();
         socket_ = amqp_tcp_socket_new(conn_);
@@ -164,7 +164,7 @@ bool RabbitMQClient::reconfigureChannel() {
         
         reply = amqp_get_rpc_reply(conn_);
         if (reply.reply_type == AMQP_RESPONSE_NORMAL) {
-            std::cout << " Consumer/QoS re-configured for queue: " << qName << std::endl;
+            std::cout << "🎯 Consumer/QoS re-configured for queue: " << qName << std::endl;
             return true;
         }
     }
@@ -341,7 +341,7 @@ void RabbitMQClient::startConsuming(MessageCallback callback) {
                      res.library_error == AMQP_STATUS_CONNECTION_CLOSED) {
                 
                 // CRITICAL ERROR: Connection is broken
-                std::cerr << " RabbitMQ Connection Error: " << amqp_error_string2(res.library_error) << std::endl;
+                std::cerr << "🚨 RabbitMQ Connection Error: " << amqp_error_string2(res.library_error) << std::endl;
                 
                 // Enter recovery mode
                 connected_ = false;
@@ -358,7 +358,7 @@ void RabbitMQClient::startConsuming(MessageCallback callback) {
                  performConnectionRecovery();
             }
         } else if (res.reply_type == AMQP_RESPONSE_SERVER_EXCEPTION) {
-            std::cerr << " Server Exception" << std::endl;
+            std::cerr << "🚨 Server Exception" << std::endl;
             // Usually means we did something the server didn't like (wrong queue, permissions)
             // Reconnecting might help if it was transient
              connected_ = false;
@@ -417,7 +417,7 @@ bool RabbitMQClient::publishMessage(const std::string& queueName, const std::str
     return true;
 }
 
-// ... parseMessage implementation remains exactly the same as your original ...
+
 VideoMessage RabbitMQClient::parseMessage(const std::string& jsonStr) {
     VideoMessage msg;
     msg.fileInfo = nullptr;
@@ -457,6 +457,10 @@ VideoMessage RabbitMQClient::parseMessage(const std::string& jsonStr) {
             msg.fileInfo = fileInfo;
         } else {
             msg.fileInfo = nullptr;
+            msg.hour = j.value("hour", "");
+            msg.date = j.value("date", "");
+            msg.startTime = j.value("startTime", "");
+            msg.dateCompact = j.value("dateCompact", "");
         }
 
     } catch (const std::exception& e) {
